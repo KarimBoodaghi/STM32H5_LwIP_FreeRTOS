@@ -23,6 +23,10 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "task_led.h"
+#include "lwip_app.h"
+
+#include <stdio.h>
+#include "lwip/ip4_addr.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -42,14 +46,15 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
-
+extern volatile uint32_t eth_dbg_rx_cnt;
+extern volatile uint32_t eth_dbg_tx_cnt;
 /* USER CODE END Variables */
 /* Definitions for defaultTask */
 osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
   .name = "defaultTask",
   .priority = (osPriority_t) osPriorityNormal,
-  .stack_size = 128 * 4
+  .stack_size = 512 * 4
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -104,12 +109,19 @@ void MX_FREERTOS_Init(void) {
 /* USER CODE END Header_StartDefaultTask */
 void StartDefaultTask(void *argument)
 {
-  /* USER CODE BEGIN defaultTask */
-  /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
-  }
+	/* USER CODE BEGIN defaultTask */
+	LwipApp_Init();
+	/* Infinite loop */
+	for(;;)
+	{
+		printf("up=%d link=%d ip=%s rx=%lu tx=%lu\r\n",
+				(int)netif_is_up(&gnetif),
+				(int)netif_is_link_up(&gnetif),
+				ip4addr_ntoa(netif_ip4_addr(&gnetif)),
+				(unsigned long)eth_dbg_rx_cnt,
+				(unsigned long)eth_dbg_tx_cnt);
+		osDelay(2000);
+	}
   /* USER CODE END defaultTask */
 }
 

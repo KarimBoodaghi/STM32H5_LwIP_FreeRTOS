@@ -21,7 +21,19 @@
 #include "usart.h"
 
 /* USER CODE BEGIN 0 */
+#include <stdio.h>
+/* Redirect printf output to UART7 */
+int _write(int fd, char *ptr, int len)
+{
+	(void)fd;
 
+	if (HAL_UART_Transmit(&huart7, (uint8_t *)ptr, (uint16_t)len, HAL_MAX_DELAY) != HAL_OK)
+	{
+		return -1;
+	}
+
+	return len;
+}
 /* USER CODE END 0 */
 
 UART_HandleTypeDef huart7;
