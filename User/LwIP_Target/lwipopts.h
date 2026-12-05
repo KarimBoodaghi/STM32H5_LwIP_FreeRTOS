@@ -189,9 +189,6 @@ The STM32H5xx allows computing and verifying the IP, UDP, TCP and ICMP checksums
  */
 #define LWIP_SOCKET                     0
 
-
-
-/* ------------------------------------------ Added by User ------------------------------------------ */
 /* RTOS settings for lwIP (stack sizes are in bytes, CMSIS-RTOS v2 API) */
 #include "cmsis_os2.h"
 
