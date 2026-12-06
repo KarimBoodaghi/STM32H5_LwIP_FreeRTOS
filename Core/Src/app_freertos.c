@@ -27,6 +27,7 @@
 
 #include <stdio.h>
 #include "lwip/ip4_addr.h"
+#include "task_udp_echo.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -111,15 +112,17 @@ void StartDefaultTask(void *argument)
 {
 	/* USER CODE BEGIN defaultTask */
 	LwipApp_Init();
+	TaskUdpEcho_Init();
 	/* Infinite loop */
 	for(;;)
 	{
-		printf("up=%d link=%d ip=%s rx=%lu tx=%lu\r\n",
+/*		printf("up=%d link=%d ip=%s rx=%lu tx=%lu\r\n",
 				(int)netif_is_up(&gnetif),
 				(int)netif_is_link_up(&gnetif),
 				ip4addr_ntoa(netif_ip4_addr(&gnetif)),
 				(unsigned long)eth_dbg_rx_cnt,
 				(unsigned long)eth_dbg_tx_cnt);
+*/
 		osDelay(2000);
 	}
   /* USER CODE END defaultTask */
