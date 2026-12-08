@@ -1,7 +1,7 @@
 #include <re.h>
 #include <lwip/sockets.h>
 #include <stdint.h>
-#include "stm32f4xx_hal.h"
+#include "stm32h5xx_hal.h"
 
 static uint32_t prev_tick = 0;
 static uint64_t tick64 = 0;

@@ -5,7 +5,7 @@
 #include <time.h>
 #include <sys\timeb.h>
 #include <stdio.h>
-#include "stm32f4xx_hal.h"
+#include "stm32h5xx_hal.h"
 
 char* sys_time(char* buf, int size) {
     unsigned int ticks = HAL_GetTick();

@@ -30,7 +30,7 @@
 #include <re_sa.h>
 #include <re_net.h>
 #include <re_udp.h>
-
+#include <stdio.h>
 
 #define DEBUG_MODULE "udp"
 #define DEBUG_LEVEL 5
@@ -140,7 +140,7 @@ static void udp_read(struct udp_sock *us, int fd)
 #ifndef LWIP_SOCKET
 	src.len = sizeof(src.u);
 #else
-	src.u.len = sizeof(src.u);
+	src.len = sizeof(src.u);
 #endif
 
 #ifndef LWIP_SOCKET
@@ -150,7 +150,7 @@ static void udp_read(struct udp_sock *us, int fd)
 #else
 	n = recvfrom(fd, BUF_CAST mb->buf + us->rx_presz,
 		     mb->size - us->rx_presz, 0,
-		     &src.u.sa, &src.u.len);
+		     &src.u.sa, &src.len);
 #endif
 	if (n < 0) {
 		err = errno;
@@ -344,6 +344,7 @@ int udp_listen(struct udp_sock **usp, const struct sa *local,
 		}
 
 		err = net_sockopt_blocking_set(fd, false);
+		printf("DBG blocking_set: err=%d fd=%d\r\n", err, fd);
 		if (err) {
 			DEBUG_WARNING("udp listen: nonblock set: %m\n", err);
 			(void)close(fd);
@@ -356,7 +357,7 @@ int udp_listen(struct udp_sock **usp, const struct sa *local,
 			(void)close(fd);
 			continue;
 		}
-
+		printf("DBG bind ok: fd=%d\r\n", fd);
 #ifdef HAVE_INET6
 		/* Can we do both IPv4 and IPv6 on same socket? */
 		if (AF_INET6 == r->ai_family) {
@@ -387,7 +388,7 @@ int udp_listen(struct udp_sock **usp, const struct sa *local,
 	}
 
 	freeaddrinfo(res);
-
+	printf("DBG after loop: fd=%d err=%d\r\n", us->fd, err);
 	/* We must have at least one socket */
 	if (-1 == us->fd && -1 == us->fd6) {
 		if (0 == err)
@@ -396,6 +397,7 @@ int udp_listen(struct udp_sock **usp, const struct sa *local,
 	}
 
 	err = udp_thread_attach(us);
+	printf("DBG attach: err=%d fd=%d\r\n", err, us->fd);
 	if (err)
 		goto out;
 
@@ -470,7 +472,7 @@ static int udp_send_internal(struct udp_sock *us, const struct sa *dst,
 #ifndef LWIP_SOCKET
 		if (0 != connect(fd, &dst->u.sa, dst->len)) {
 #else
-		if (0 != connect(fd, &dst->u.sa, dst->u.len)) {
+		if (0 != connect(fd, &dst->u.sa, dst->len)) {
 #endif
 			DEBUG_WARNING("send: connect: %m\n", errno);
 			us->conn = false;
@@ -486,7 +488,7 @@ static int udp_send_internal(struct udp_sock *us, const struct sa *dst,
 			   0, &dst->u.sa, dst->len) < 0)
 #else
 		if (sendto(fd, BUF_CAST mb->buf + mb->pos, mb->end - mb->pos,
-			   0, &dst->u.sa, dst->u.len) < 0)
+			   0, &dst->u.sa, dst->len) < 0)
 #endif
 			return errno;
 	}
@@ -558,20 +560,20 @@ int udp_local_get(const struct udp_sock *us, struct sa *local)
 #ifndef LWIP_SOCKET
 	local->len = sizeof(local->u);
 #else
-	local->u.len = sizeof(local->u);
+	local->len = sizeof(local->u);
 #endif
 
 #ifndef LWIP_SOCKET
 	if (0 == getsockname(us->fd, &local->u.sa, &local->len))
 #else
-	if (0 == getsockname(us->fd, &local->u.sa, &local->u.len))
+	if (0 == getsockname(us->fd, &local->u.sa, &local->len))
 #endif
 		return 0;
 
 #ifndef LWIP_SOCKET
 	if (0 == getsockname(us->fd6, &local->u.sa, &local->len))
 #else
-	if (0 == getsockname(us->fd6, &local->u.sa, &local->u.len))
+	if (0 == getsockname(us->fd6, &local->u.sa, &local->len))
 #endif
 		return 0;
 

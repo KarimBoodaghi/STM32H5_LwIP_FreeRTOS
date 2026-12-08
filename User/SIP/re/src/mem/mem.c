@@ -14,7 +14,7 @@
 #include <re_fmt.h>
 #include <re_mbuf.h>
 #include <re_mem.h>
-#include "stm32f4xx_hal.h"  /* HAL_GetTick() */
+#include "stm32h5xx_hal.h"  /* HAL_GetTick() */
 
 
 #define DEBUG_MODULE "mem"

@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include "lwip/ip4_addr.h"
 #include "task_udp_echo.h"
+#include "task_sip.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -113,6 +114,7 @@ void StartDefaultTask(void *argument)
 	/* USER CODE BEGIN defaultTask */
 	LwipApp_Init();
 	TaskUdpEcho_Init();
+	TaskSip_Init();
 	/* Infinite loop */
 	for(;;)
 	{

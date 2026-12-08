@@ -32,7 +32,7 @@ void sa_init(struct sa *sa, int af)
 #ifndef LWIP_SOCKET
 	sa->len = sizeof(sa->u);
 #else
-	sa->u.len = sizeof(sa->u);
+	sa->len = sizeof(sa->u);
 #endif
 }
 
@@ -82,7 +82,7 @@ int sa_set_str(struct sa *sa, const char *addr, uint16_t port)
 #ifndef LWIP_SOCKET
         sa->len = sizeof(struct sockaddr_in);
 #else
-        sa->u.len = sizeof(struct sockaddr_in);
+        sa->len = sizeof(struct sockaddr_in);
 #endif
 		break;
 
@@ -92,7 +92,7 @@ int sa_set_str(struct sa *sa, const char *addr, uint16_t port)
 #ifndef LWIP_SOCKET
         sa->len = sizeof(struct sockaddr_in6);
 #else
-        sa->u.len = sizeof(struct sockaddr_in6);
+        sa->len = sizeof(struct sockaddr_in6);
 #endif
 		break;
 #endif
@@ -125,7 +125,7 @@ void sa_set_in(struct sa *sa, uint32_t addr, uint16_t port)
 #ifndef LWIP_SOCKET
     sa->len = sizeof(struct sockaddr_in);
 #else
-    sa->u.len = sizeof(struct sockaddr_in);
+    sa->len = sizeof(struct sockaddr_in);
 #endif
 }
 
@@ -176,7 +176,7 @@ int sa_set_sa(struct sa *sa, const struct sockaddr *s)
 #ifndef LWIP_SOCKET
         sa->len = sizeof(struct sockaddr_in);
 #else
-        sa->u.len = sizeof(struct sockaddr_in);
+        sa->len = sizeof(struct sockaddr_in);
 #endif
 		break;
 

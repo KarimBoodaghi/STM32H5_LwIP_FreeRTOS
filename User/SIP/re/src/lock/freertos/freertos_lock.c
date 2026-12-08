@@ -1,7 +1,7 @@
 #include <re_types.h>
 #include <re_mem.h>
 #include <re_lock.h>
-#include "stm32f4xx_hal.h"
+#include "stm32h5xx_hal.h"
 
 
 struct lock {

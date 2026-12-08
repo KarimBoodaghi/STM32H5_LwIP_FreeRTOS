@@ -202,6 +202,8 @@ The STM32H5xx allows computing and verifying the IP, UDP, TCP and ICMP checksums
 #define DEFAULT_UDP_RECVMBOX_SIZE     6
 #define DEFAULT_TCP_RECVMBOX_SIZE     6
 #define DEFAULT_ACCEPTMBOX_SIZE       6
+#define LWIP_DNS                        1
+#define LWIP_ERRNO_STDINCLUDE           1
 
 #endif /* __LWIPOPTS_H__ */
 
