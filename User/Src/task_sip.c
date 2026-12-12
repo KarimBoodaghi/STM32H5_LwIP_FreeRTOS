@@ -13,12 +13,11 @@
 #include "main.h"
 #include "FreeRTOS.h"
 #include "task.h"
-#include <re.h>
-#include <stdio.h>
-
 #include "lwip_app.h"
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
+#include <re.h>
+#include <stdio.h>
 
 /* Private define ------------------------------------------------------------*/
 /* Stack size is in words (4 bytes each), because the native FreeRTOS API is used */
@@ -103,29 +102,13 @@ static void TaskSip_Entry(void *argument)
     SipFatal("sip_alloc", err);
   }
 
-  /* Step 3: configure and bind UDP on the Ethernet interface address. */
+  /* Step 3: open UDP port 5060 on the address of the Ethernet interface.
+   * The re library rejects 0.0.0.0, so the real local address is needed. */
+  /* sa_init() clears the structure; sa_set_in() returns void in this re version */
   sa_init(&laddr, AF_INET);
   sa_set_in(&laddr,
             (uint32_t)lwip_ntohl(ip4_addr_get_u32(netif_ip4_addr(&gnetif))),
             SIP_LOCAL_PORT);
-
-  printf("DBG laddr: isset(addr)=%d isset(port)=%d af=%d sizeof(sa)=%u\r\n",
-         (int)sa_isset(&laddr, SA_ADDR),
-         (int)sa_isset(&laddr, SA_PORT),
-         (int)sa_af(&laddr),
-         (unsigned int)sizeof(laddr));
-
-  {
-    const uint8_t *raw = (const uint8_t *)&laddr;
-    unsigned int i;
-
-    printf("DBG laddr bytes:");
-    for (i = 0U; i < 16U; i++)
-    {
-      printf(" %02X", (unsigned int)raw[i]);
-    }
-    printf("\r\n");
-  }
 
   err = sip_transp_add(sip, SIP_TRANSP_UDP, &laddr);
   if (err != 0)
