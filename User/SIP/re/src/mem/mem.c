@@ -23,6 +23,8 @@
 
 #include <FreeRTOS.h>
 
+/* Provided by freertos_realloc.c: the standard heap_4 has no realloc */
+void *pvPortRealloc(void *pv, size_t xWantedSize);
 
 #ifndef RELEASE
 #define MEM_DEBUG 0  /**< Enable memory debugging */
