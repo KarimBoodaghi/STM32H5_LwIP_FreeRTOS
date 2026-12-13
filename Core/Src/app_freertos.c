@@ -111,7 +111,7 @@ void MX_FREERTOS_Init(void) {
 /* USER CODE END Header_StartDefaultTask */
 void StartDefaultTask(void *argument)
 {
-	/* USER CODE BEGIN defaultTask */
+  /* USER CODE BEGIN defaultTask */
 	LwipApp_Init();
 	TaskUdpEcho_Init();
 	TaskSip_Init();

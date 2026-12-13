@@ -10,6 +10,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "task_sip.h"
+#include "sip_call.h"
 #include "main.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -53,15 +54,18 @@ static bool SipRequestHandler(const struct sip_msg *msg, void *arg)
 {
   struct sip *sip = (struct sip *)arg;
 
+  /* Requests of a call belong to the session layer (sip_call.c) */
+  if ((pl_strcmp(&msg->met, "INVITE") == 0) ||
+      (pl_strcmp(&msg->met, "ACK") == 0) ||
+      (pl_strcmp(&msg->met, "BYE") == 0) ||
+      (pl_strcmp(&msg->met, "CANCEL") == 0))
+  {
+    return false;
+  }
+
   printf("SIP request: %.*s  (Call-ID %.*s)\r\n",
          (int)msg->met.l, msg->met.p,
          (int)msg->callid.l, msg->callid.p);
-
-  /* An ACK must never be answered */
-  if (pl_strcmp(&msg->met, "ACK") == 0)
-  {
-    return true;
-  }
 
   sip_treply(NULL, sip, msg, 501, "Not Implemented");
 
@@ -114,6 +118,13 @@ static void TaskSip_Entry(void *argument)
   if (err != 0)
   {
     SipFatal("sip_transp_add UDP", err);
+  }
+
+  /* Step 3b: answer incoming calls (INVITE, ACK, BYE) in sip_call.c */
+  err = SipCall_Init(sip, &laddr);
+  if (err != 0)
+  {
+    SipFatal("SipCall_Init", err);
   }
 
   /* Step 4: ask to be called for every incoming request */
