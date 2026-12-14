@@ -137,7 +137,7 @@ static void TaskSip_Entry(void *argument)
   printf("SIP: bound to UDP port %u\r\n", (unsigned int)SIP_LOCAL_PORT);
 
   /* Step 5: the re event loop; it returns only when re_cancel() is called */
-  err = re_main(NULL, SipControlPoll, 10U);
+  err = re_main(NULL, SipControlPoll, 2U);
   printf("SIP: re_main returned %d\r\n", err);
 
   vTaskDelete(NULL);

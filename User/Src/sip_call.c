@@ -14,11 +14,12 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "sip_call.h"
+#include "sip_rtp.h"
 #include <stdio.h>
 #include <string.h>
 
 /* Private define ------------------------------------------------------------*/
-/* UDP port written into the SDP; no RTP socket listens on it yet */
+/* First value written into the SDP; replaced by the port of the real RTP socket */
 #define SIP_CALL_RTP_PORT       (10000U)
 
 #define SIP_CALL_PTIME_MS       (20U)
@@ -31,6 +32,7 @@
 struct SipCall
 {
   struct sipsess *sess;       /* SIP session (dialog and transactions) */
+  struct sip_rtp *rtp;        /* RTP socket of the call (sip_rtp.c) */
   struct sdp_session *sdp;    /* SDP session; owns the media object below */
   struct sdp_media *media;    /* the single audio media line */
   bool got_offer;             /* true if the INVITE carried an SDP offer */
@@ -59,6 +61,7 @@ static void SipCall_Destructor(void *arg)
   struct SipCall *call = (struct SipCall *)arg;
 
   mem_deref(call->sess);
+  mem_deref(call->rtp);
   mem_deref(call->sdp);
 }
 
@@ -136,18 +139,31 @@ static void SipCall_EstabHandler(const struct sip_msg *msg, void *arg)
 {
   struct SipCall *call = (struct SipCall *)arg;
   const struct sa *remote;
+  struct sa remote_rtp;
   char addr[64];
 
   (void)msg;
 
   printf("SIP: call established\r\n");
 
+  /* Address and port where the other side wants to receive the audio */
   remote = sdp_media_raddr(call->media);
-  if ((remote != NULL) && (sa_ntop(remote, addr, (int)sizeof(addr)) == 0))
+  if (remote == NULL)
+  {
+    SipRtp_Start(call->rtp, NULL);
+    return;
+  }
+
+  sa_cpy(&remote_rtp, remote);
+  sa_set_port(&remote_rtp, sdp_media_rport(call->media));
+
+  if (sa_ntop(&remote_rtp, addr, (int)sizeof(addr)) == 0)
   {
     printf("SIP: remote audio %s port %u\r\n",
            addr, (unsigned int)sdp_media_rport(call->media));
   }
+
+  SipRtp_Start(call->rtp, &remote_rtp);
 }
 
 /* Called when the call ends: BYE received, CANCEL, or a failure */
@@ -217,6 +233,16 @@ static void SipCall_ConnHandler(const struct sip_msg *msg, void *arg)
     printf("SIP: cannot create the SDP session (error %d)\r\n", err);
     goto fail;
   }
+
+  /* Open the RTP socket and tell the SDP which port it uses */
+  err = SipRtp_Alloc(&call->rtp, &g_laddr);
+  if (err != 0)
+  {
+    printf("SIP: cannot open the RTP socket (error %d)\r\n", err);
+    goto fail;
+  }
+
+  sdp_media_set_lport(call->media, SipRtp_Port(call->rtp));
 
   /* Read the offer of the caller, if the INVITE has one */
   if (mbuf_get_left(msg->mb) > 0)
