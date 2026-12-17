@@ -20,6 +20,9 @@
 #include "main.h"
 #include "app_freertos.h"
 #include "eth.h"
+#include "gpdma.h"
+#include "i2c.h"
+#include "i2s.h"
 #include "icache.h"
 #include "usart.h"
 #include "gpio.h"
@@ -95,9 +98,12 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_GPDMA1_Init();
   MX_ICACHE_Init();
-  MX_UART7_Init();
   MX_ETH_Init();
+  MX_I2S3_Init();
+  MX_UART7_Init();
+  MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
   /* USER CODE END 2 */

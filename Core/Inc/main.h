@@ -71,6 +71,8 @@ void Error_Handler(void);
 #define LED_G_GPIO_Port GPIOC
 #define LED_R_Pin GPIO_PIN_8
 #define LED_R_GPIO_Port GPIOA
+#define TLV_RESET_Pin GPIO_PIN_2
+#define TLV_RESET_GPIO_Port GPIOD
 
 /* USER CODE BEGIN Private defines */
 
