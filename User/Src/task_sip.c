@@ -11,6 +11,8 @@
 /* Includes ------------------------------------------------------------------*/
 #include "task_sip.h"
 #include "sip_call.h"
+#include "audio_i2s.h"
+#include "tlv320aic3120.h"
 #include "main.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -78,9 +80,11 @@ static void SipExitHandler(void *arg)
   printf("SIP: stack closed\r\n");
 }
 
-/* Called in every turn of the re main loop. Audio polling will be added here. */
+/* Called in every turn of the re main loop (at least every 2 ms): moves the
+ * microphone audio into RTP packets */
 static void SipControlPoll(void)
 {
+  SipCall_Poll();
 }
 
 static void TaskSip_Entry(void *argument)
@@ -135,6 +139,26 @@ static void TaskSip_Entry(void *argument)
   }
 
   printf("SIP: bound to UDP port %u\r\n", (unsigned int)SIP_LOCAL_PORT);
+
+  /* Step 4b: audio hardware. The I2S clocks must run before the codec is set
+   * up. A failure is not fatal: the phone then works without audio. */
+  if ((Audio_Init() == 0) && (Audio_Start() == 0))
+  {
+    vTaskDelay(pdMS_TO_TICKS(20));
+
+    if (Tlv320_Init() == 0)
+    {
+      printf("AUDIO: codec ready\r\n");
+    }
+    else
+    {
+      printf("AUDIO: Tlv320_Init failed, no audio\r\n");
+    }
+  }
+  else
+  {
+    printf("AUDIO: start failed, no audio\r\n");
+  }
 
   /* Step 5: the re event loop; it returns only when re_cancel() is called */
   err = re_main(NULL, SipControlPoll, 2U);

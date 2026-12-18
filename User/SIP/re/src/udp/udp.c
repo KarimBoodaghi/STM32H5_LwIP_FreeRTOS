@@ -344,7 +344,7 @@ int udp_listen(struct udp_sock **usp, const struct sa *local,
 		}
 
 		err = net_sockopt_blocking_set(fd, false);
-		printf("DBG blocking_set: err=%d fd=%d\r\n", err, fd);
+		/* #DEBUG printf("DBG blocking_set: err=%d fd=%d\r\n", err, fd); */
 		if (err) {
 			DEBUG_WARNING("udp listen: nonblock set: %m\n", err);
 			(void)close(fd);
@@ -357,7 +357,7 @@ int udp_listen(struct udp_sock **usp, const struct sa *local,
 			(void)close(fd);
 			continue;
 		}
-		printf("DBG bind ok: fd=%d\r\n", fd);
+		/* #DEBUG printf("DBG bind ok: fd=%d\r\n", fd);*/
 #ifdef HAVE_INET6
 		/* Can we do both IPv4 and IPv6 on same socket? */
 		if (AF_INET6 == r->ai_family) {
@@ -388,7 +388,7 @@ int udp_listen(struct udp_sock **usp, const struct sa *local,
 	}
 
 	freeaddrinfo(res);
-	printf("DBG after loop: fd=%d err=%d\r\n", us->fd, err);
+	/* #DEBUG printf("DBG after loop: fd=%d err=%d\r\n", us->fd, err); */
 	/* We must have at least one socket */
 	if (-1 == us->fd && -1 == us->fd6) {
 		if (0 == err)
@@ -397,7 +397,7 @@ int udp_listen(struct udp_sock **usp, const struct sa *local,
 	}
 
 	err = udp_thread_attach(us);
-	printf("DBG attach: err=%d fd=%d\r\n", err, us->fd);
+	/* #DEBUG printf("DBG attach: err=%d fd=%d\r\n", err, us->fd); */
 	if (err)
 		goto out;
 

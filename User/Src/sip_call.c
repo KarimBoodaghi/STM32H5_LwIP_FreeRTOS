@@ -5,7 +5,7 @@
   *
   * Flow of one call:
   *   INVITE  ->  180 Ringing, 200 OK with the SDP answer
-  *   ACK     ->  "call established" (audio will be added in a later stage)
+  *   ACK     ->  "call established", the RTP audio starts (sip_rtp.c)
   *   BYE     ->  200 OK is sent by the re library, "call closed" is printed
   *
   * Only one call at a time is supported; a second INVITE gets 486 Busy Here.
@@ -18,6 +18,10 @@
 #include <stdio.h>
 #include <string.h>
 
+/* #DEBUG Linkup status in SIP BEGIN */
+#include "lwip_app.h"
+#include "lwip/netif.h"
+/* #DEBUG Linkup status in SIP END */
 /* Private define ------------------------------------------------------------*/
 /* First value written into the SDP; replaced by the port of the real RTP socket */
 #define SIP_CALL_RTP_PORT       (10000U)
@@ -83,15 +87,9 @@ static int SipCall_AddMedia(struct SipCall *call)
     return err;
   }
 
-  /* Static RTP payload types: 0 = PCMU (u-law), 8 = PCMA (A-law) */
+  /* Static RTP payload type 0 = PCMU (G.711 mu-law). PCMA is not offered,
+   * because the audio path decodes only PCMU. */
   err = sdp_format_add(NULL, call->media, false, "0", "PCMU", 8000, 1,
-                       NULL, NULL, NULL, false, NULL);
-  if (err != 0)
-  {
-    return err;
-  }
-
-  err = sdp_format_add(NULL, call->media, false, "8", "PCMA", 8000, 1,
                        NULL, NULL, NULL, false, NULL);
   if (err != 0)
   {
@@ -213,6 +211,22 @@ static void SipCall_ConnHandler(const struct sip_msg *msg, void *arg)
 
   printf("SIP: incoming call\r\n");
 
+  /* #DEBUG Linkup status in SIP BEGIN */
+  {
+    char src_addr[64];
+    char via_addr[64];
+
+    if ((sa_ntop(&msg->src, src_addr, (int)sizeof(src_addr)) == 0) &&
+        (sa_ntop(&msg->via.addr, via_addr, (int)sizeof(via_addr)) == 0))
+    {
+      printf("SIP: INVITE source %s:%u, Via %s:%u, netif up %d link %d\r\n",
+             src_addr, (unsigned int)sa_port(&msg->src),
+             via_addr, (unsigned int)sa_port(&msg->via.addr),
+             (int)netif_is_up(&gnetif), (int)netif_is_link_up(&gnetif));
+    }
+  }
+  /* #DEBUG Linkup status in SIP  END */
+
   if (g_call != NULL)
   {
     printf("SIP: busy, rejecting the new call\r\n");
@@ -301,6 +315,11 @@ fail:
 }
 
 /* Public functions ----------------------------------------------------------*/
+void SipCall_Poll(void)
+{
+  SipRtp_Poll((g_call != NULL) ? g_call->rtp : NULL);
+}
+
 int SipCall_Init(struct sip *sip, const struct sa *laddr)
 {
   g_sip = sip;

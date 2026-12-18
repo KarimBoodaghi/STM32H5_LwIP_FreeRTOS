@@ -1,15 +1,20 @@
 /**
   ******************************************************************************
   * @file    sip_rtp.c
-  * @brief   RTP of one call.
-  *          Receive side (stage 7a): counts the received packets.
-  *          Send side (stage 7b): sends a G.711 PCMU packet every 20 ms.
-  *          Everything runs inside the re main loop, so no locking is needed.
+  * @brief   RTP of one call, connected to the audio hardware (stage 8c).
+  *
+  *   microphone -> Audio_ReadFrame() -> G.711 PCMU -> RTP packet -> network
+  *   network -> RTP packet -> G.711 PCMU -> Audio_WriteFrame() -> speaker
+  *
+  * Everything runs inside the re main loop (one thread), so no locking is
+  * needed. The microphone frames are fetched by SipRtp_Poll(), which the
+  * re main loop calls many times per second.
   ******************************************************************************
   */
 
 /* Includes ------------------------------------------------------------------*/
 #include "sip_rtp.h"
+#include "audio_i2s.h"
 #include "g711.h"
 #include <stdio.h>
 #include <string.h>
@@ -19,34 +24,28 @@
 #define SIP_RTP_PORT_MAX          (10100U)
 #define SIP_RTP_STATS_PERIOD_MS   (1000U)
 
-/* One RTP packet: 20 ms of G.711 at 8000 samples per second */
-#define SIP_RTP_FRAME_MS          (20U)
-#define SIP_RTP_FRAME_SAMPLES     (160U)
+/* G.711 PCMU, 8000 samples per second, one packet = one audio frame (20 ms) */
 #define SIP_RTP_PT_PCMU           (0U)
-
-/* Most packets that are sent in one timer call to catch up after a delay */
-#define SIP_RTP_MAX_BURST         (3U)
-
-/* 1: the packets carry a 1 kHz tone, 0: they carry silence */
-#define SIP_RTP_TONE_ENABLED      (1)
 
 /* Private typedef -----------------------------------------------------------*/
 struct sip_rtp
 {
   struct rtp_sock *rtp;       /* the re RTP socket */
   struct tmr tmr;             /* statistics timer */
-  struct tmr send_tmr;        /* 20 ms send timer */
 
   struct sa remote;           /* where the packets are sent (address and port) */
-  uint64_t next_send;         /* time of the next packet in ms (tmr_jiffies) */
+  bool active;                /* true from SipRtp_Start() on */
   uint32_t ts;                /* RTP timestamp, 8000 Hz units */
   bool first;                 /* the first packet gets the marker bit */
-  uint8_t frame[SIP_RTP_FRAME_SAMPLES];   /* the payload that is sent */
+
+  int16_t rx_pcm[AUDIO_FRAME_SAMPLES];   /* decoded samples of the speaker frame */
+  uint32_t rx_fill;                      /* how many of them are filled */
 
   uint32_t total_packets;     /* received since the socket opened */
   uint32_t second_packets;    /* received in the current second */
-  uint32_t second_bytes;      /* payload bytes received in the current second */
   uint32_t gaps;              /* number of times the sequence number jumped */
+  uint32_t bad_pt;            /* received packets with another payload type */
+  uint32_t rx_dropped;        /* speaker frames dropped: playback buffer full */
   uint16_t last_seq;
   uint8_t  last_pt;
 
@@ -57,46 +56,29 @@ struct sip_rtp
 
 /* Private function prototypes -----------------------------------------------*/
 static void SipRtp_Destructor(void *arg);
-static void SipRtp_BuildFrame(uint8_t *frame);
 static void SipRtp_RecvHandler(const struct sa *src, const struct rtp_header *hdr,
                                struct mbuf *mb, void *arg);
 static void SipRtp_StatsTimerHandler(void *arg);
-static void SipRtp_SendFrame(struct sip_rtp *r);
-static void SipRtp_SendTimerHandler(void *arg);
+static void SipRtp_SendFrame(struct sip_rtp *r, const uint8_t *payload);
 
 /* Private functions ---------------------------------------------------------*/
 static void SipRtp_Destructor(void *arg)
 {
   struct sip_rtp *r = (struct sip_rtp *)arg;
 
-  tmr_cancel(&r->send_tmr);
   tmr_cancel(&r->tmr);
   mem_deref(r->rtp);
 }
 
-/* Fill one frame (160 samples) with a 1 kHz tone, or with silence.
- * At 8000 samples per second one period of 1 kHz is exactly 8 samples and
- * 160 is a multiple of 8, so the same frame can be repeated without clicks. */
-static void SipRtp_BuildFrame(uint8_t *frame)
-{
-  static const int16_t period[8] = { 0, 5657, 8000, 5657, 0, -5657, -8000, -5657 };
-  size_t i;
-
-  for (i = 0U; i < SIP_RTP_FRAME_SAMPLES; i++)
-  {
-#if SIP_RTP_TONE_ENABLED
-    frame[i] = G711_LinearToUlaw(period[i % 8U]);
-#else
-    frame[i] = G711_LinearToUlaw(0);
-#endif
-  }
-}
-
-/* Called by the re library for every RTP packet that arrives */
+/* Called by the re library for every RTP packet that arrives:
+ * decode the G.711 bytes and hand them to the speaker, frame by frame */
 static void SipRtp_RecvHandler(const struct sa *src, const struct rtp_header *hdr,
                                struct mbuf *mb, void *arg)
 {
   struct sip_rtp *r = (struct sip_rtp *)arg;
+  const uint8_t *data;
+  size_t left;
+  size_t take;
 
   (void)src;
 
@@ -108,40 +90,80 @@ static void SipRtp_RecvHandler(const struct sa *src, const struct rtp_header *hd
 
   r->total_packets++;
   r->second_packets++;
-  r->second_bytes += (uint32_t)mbuf_get_left(mb);
   r->last_seq = hdr->seq;
   r->last_pt = hdr->pt;
+
+  if (hdr->pt != SIP_RTP_PT_PCMU)
+  {
+    r->bad_pt++;
+    return;
+  }
+
+  data = mbuf_buf(mb);
+  left = mbuf_get_left(mb);
+
+  /* A packet may hold more or less than 20 ms, so the samples are collected
+   * until a whole speaker frame is complete */
+  while (left > 0U)
+  {
+    take = AUDIO_FRAME_SAMPLES - r->rx_fill;
+    if (take > left)
+    {
+      take = left;
+    }
+
+    G711_DecodeUlaw(data, &r->rx_pcm[r->rx_fill], take);
+    r->rx_fill += (uint32_t)take;
+    data += take;
+    left -= take;
+
+    if (r->rx_fill == AUDIO_FRAME_SAMPLES)
+    {
+      if (!Audio_WriteFrame(r->rx_pcm))
+      {
+        r->rx_dropped++;
+      }
+
+      r->rx_fill = 0U;
+    }
+  }
 }
 
 /* Print one statistics line per second and restart the timer */
 static void SipRtp_StatsTimerHandler(void *arg)
 {
   struct sip_rtp *r = (struct sip_rtp *)arg;
+  AudioStats_t audio;
 
-  printf("RTP rx %lu pkt/s (total %lu, gaps %lu, pt %u, seq %u) | tx %lu pkt/s (total %lu, errors %lu)\r\n",
+  Audio_GetStats(&audio);
+
+  printf("RTP rx %lu pkt/s (total %lu, gaps %lu, pt %u, bad pt %lu, dropped %lu) | "
+         "tx %lu pkt/s (errors %lu) | audio: underruns %lu, overruns %lu, buffered %lu\r\n",
          (unsigned long)r->second_packets,
          (unsigned long)r->total_packets,
          (unsigned long)r->gaps,
          (unsigned int)r->last_pt,
-         (unsigned int)r->last_seq,
+         (unsigned long)r->bad_pt,
+         (unsigned long)r->rx_dropped,
          (unsigned long)r->second_tx,
-         (unsigned long)r->total_tx,
-         (unsigned long)r->tx_errors);
+         (unsigned long)r->tx_errors,
+         (unsigned long)audio.playback_underruns,
+         (unsigned long)audio.capture_overruns,
+         (unsigned long)audio.playback_level);
 
   r->second_packets = 0U;
-  r->second_bytes = 0U;
   r->second_tx = 0U;
 
   tmr_start(&r->tmr, SIP_RTP_STATS_PERIOD_MS, SipRtp_StatsTimerHandler, r);
 }
 
-/* Send one RTP packet with the 160 bytes of r->frame */
-static void SipRtp_SendFrame(struct sip_rtp *r)
+/* Send one RTP packet with 160 G.711 bytes (20 ms) */
+static void SipRtp_SendFrame(struct sip_rtp *r, const uint8_t *payload)
 {
   struct mbuf *mb;
   int err;
 
-  mb = mbuf_alloc(RTP_HEADER_SIZE + SIP_RTP_FRAME_SAMPLES);
+  mb = mbuf_alloc(RTP_HEADER_SIZE + AUDIO_FRAME_SAMPLES);
   if (mb == NULL)
   {
     r->tx_errors++;
@@ -150,7 +172,7 @@ static void SipRtp_SendFrame(struct sip_rtp *r)
 
   /* rtp_send() needs RTP_HEADER_SIZE free bytes in front of the payload */
   mbuf_set_pos(mb, RTP_HEADER_SIZE);
-  err = mbuf_write_mem(mb, r->frame, SIP_RTP_FRAME_SAMPLES);
+  err = mbuf_write_mem(mb, payload, AUDIO_FRAME_SAMPLES);
   if (err == 0)
   {
     mbuf_set_pos(mb, RTP_HEADER_SIZE);
@@ -170,32 +192,7 @@ static void SipRtp_SendFrame(struct sip_rtp *r)
   }
 
   r->first = false;
-  r->ts += SIP_RTP_FRAME_SAMPLES;
-}
-
-/* Called every 20 ms. The time of each packet is computed from the start,
- * so a late timer call does not make the stream slower: the missed
- * packets are sent at once (at most SIP_RTP_MAX_BURST). */
-static void SipRtp_SendTimerHandler(void *arg)
-{
-  struct sip_rtp *r = (struct sip_rtp *)arg;
-  const uint64_t now = tmr_jiffies();
-  unsigned int burst = 0U;
-
-  while ((now >= r->next_send) && (burst < SIP_RTP_MAX_BURST))
-  {
-    SipRtp_SendFrame(r);
-    r->next_send += SIP_RTP_FRAME_MS;
-    burst++;
-  }
-
-  /* Far behind: forget the missed packets and start again from now */
-  if (now >= r->next_send)
-  {
-    r->next_send = now + SIP_RTP_FRAME_MS;
-  }
-
-  tmr_start(&r->send_tmr, r->next_send - now, SipRtp_SendTimerHandler, r);
+  r->ts += AUDIO_FRAME_SAMPLES;
 }
 
 /* Public functions ----------------------------------------------------------*/
@@ -216,8 +213,6 @@ int SipRtp_Alloc(struct sip_rtp **rtpp, const struct sa *laddr)
   }
 
   tmr_init(&r->tmr);
-  tmr_init(&r->send_tmr);
-  SipRtp_BuildFrame(r->frame);
 
   /* No RTCP for now (enable_rtcp = false) */
   err = rtp_listen(&r->rtp, IPPROTO_UDP, laddr,
@@ -265,7 +260,28 @@ void SipRtp_Start(struct sip_rtp *rtp, const struct sa *remote)
   sa_cpy(&rtp->remote, remote);
   rtp->first = true;
   rtp->ts = (uint32_t)tmr_jiffies() * 8U;
-  rtp->next_send = tmr_jiffies() + SIP_RTP_FRAME_MS;
 
-  tmr_start(&rtp->send_tmr, SIP_RTP_FRAME_MS, SipRtp_SendTimerHandler, rtp);
+  /* Start from a clean state: no old microphone or speaker frames and
+   * counters that belong to this call only */
+  Audio_Flush();
+  Audio_ClearStats();
+
+  rtp->active = true;
+}
+
+void SipRtp_Poll(struct sip_rtp *rtp)
+{
+  int16_t pcm[AUDIO_FRAME_SAMPLES];
+  uint8_t ulaw[AUDIO_FRAME_SAMPLES];
+
+  while (Audio_ReadFrame(pcm, 0U))
+  {
+    /* Without a running call the microphone frames are simply thrown away,
+     * so the capture buffer never stays full */
+    if ((rtp != NULL) && rtp->active)
+    {
+      G711_EncodeUlaw(pcm, ulaw, AUDIO_FRAME_SAMPLES);
+      SipRtp_SendFrame(rtp, ulaw);
+    }
+  }
 }

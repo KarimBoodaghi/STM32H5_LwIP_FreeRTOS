@@ -208,6 +208,16 @@ bool Audio_WriteFrame(const int16_t *frame)
   return (xStreamBufferSend(s_playback, frame, FRAME_BYTES, 0U) == FRAME_BYTES);
 }
 
+void Audio_Flush(void)
+{
+  /* xStreamBufferReset() works inside a critical section, so it is safe
+   * while the DMA interrupt uses the buffers. It does nothing if a task
+   * is blocked on the buffer; nobody is when this is called. */
+  (void)xStreamBufferReset(s_capture);
+  (void)xStreamBufferReset(s_playback);
+  s_playbackPrimed = false;
+}
+
 void Audio_GetStats(AudioStats_t *stats)
 {
   stats->frames_captured = s_framesCaptured;

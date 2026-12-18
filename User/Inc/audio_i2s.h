@@ -38,6 +38,11 @@ bool Audio_ReadFrame(int16_t *frame, TickType_t timeout);
  * playback buffer is full. It never waits. */
 bool Audio_WriteFrame(const int16_t *frame);
 
+/* Throw away everything that is waiting in both buffers. The speaker then
+ * waits for a few new frames before it plays again. Call it when a call
+ * starts, so that no old audio is heard or sent. */
+void Audio_Flush(void);
+
 void Audio_GetStats(AudioStats_t *stats);
 void Audio_ClearStats(void);
 

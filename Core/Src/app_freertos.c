@@ -116,7 +116,7 @@ void StartDefaultTask(void *argument)
 	LwipApp_Init();
 	TaskUdpEcho_Init();
 	TaskSip_Init();
-	TaskAudioTest_Init();
+//	TaskAudioTest_Init();
 	/* Infinite loop */
 	for(;;)
 	{
