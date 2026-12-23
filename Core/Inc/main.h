@@ -61,10 +61,12 @@ void Error_Handler(void);
 #define Key2_GPIO_Port GPIOB
 #define Key4_Pin GPIO_PIN_2
 #define Key4_GPIO_Port GPIOB
-#define Key3_Pin GPIO_PIN_13
-#define Key3_GPIO_Port GPIOB
-#define Key1_Pin GPIO_PIN_14
-#define Key1_GPIO_Port GPIOB
+#define BTN_HANGUP_Pin GPIO_PIN_13
+#define BTN_HANGUP_GPIO_Port GPIOB
+#define BTN_HANGUP_EXTI_IRQn EXTI13_IRQn
+#define BTN_CALL_Pin GPIO_PIN_14
+#define BTN_CALL_GPIO_Port GPIOB
+#define BTN_CALL_EXTI_IRQn EXTI14_IRQn
 #define LED_B_Pin GPIO_PIN_6
 #define LED_B_GPIO_Port GPIOC
 #define LED_G_Pin GPIO_PIN_9

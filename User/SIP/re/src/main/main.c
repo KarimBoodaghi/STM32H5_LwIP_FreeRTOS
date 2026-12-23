@@ -560,9 +560,11 @@ static int fd_poll(struct re *re, unsigned int max_time)
 
 	DEBUG_INFO("next timer: %llu ms\n", to);
 
-	// limiting poll timeout to call control queue handler in a timely manner
-	if (to > max_time) {
-    	to = max_time;
+	/* Limit the poll timeout so that the control handler is called in a timely
+	 * manner. to == 0 means that no timer is pending; without this check
+	 * select() would get a NULL timeout and block until a packet arrives. */
+	if ((to == 0) || (to > max_time)) {
+		to = max_time;
 	}
 
 	/* Wait for I/O */

@@ -84,7 +84,17 @@ static void SipExitHandler(void *arg)
  * microphone audio into RTP packets */
 static void SipControlPoll(void)
 {
-  SipCall_Poll();
+	/* Temporary diagnostic: proves that the re loop calls this function */
+	static TickType_t last_beat = 0U;
+	const TickType_t now = xTaskGetTickCount();
+
+	if ((TickType_t)(now - last_beat) >= pdMS_TO_TICKS(1000))
+	{
+		last_beat = now;
+		/* #DEBUG printf("DBG poll alive\r\n"); */
+	}
+
+	SipCall_Poll();
 }
 
 static void TaskSip_Entry(void *argument)

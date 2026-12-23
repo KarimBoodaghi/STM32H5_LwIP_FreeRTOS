@@ -56,9 +56,15 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(TLV_RESET_GPIO_Port, TLV_RESET_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pins : Key2_Pin Key4_Pin Key3_Pin Key1_Pin */
-  GPIO_InitStruct.Pin = Key2_Pin|Key4_Pin|Key3_Pin|Key1_Pin;
+  /*Configure GPIO pins : Key2_Pin Key4_Pin */
+  GPIO_InitStruct.Pin = Key2_Pin|Key4_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : BTN_HANGUP_Pin BTN_CALL_Pin */
+  GPIO_InitStruct.Pin = BTN_HANGUP_Pin|BTN_CALL_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
@@ -82,6 +88,13 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(TLV_RESET_GPIO_Port, &GPIO_InitStruct);
+
+  /* EXTI interrupt init*/
+  HAL_NVIC_SetPriority(EXTI13_IRQn, 6, 0);
+  HAL_NVIC_EnableIRQ(EXTI13_IRQn);
+
+  HAL_NVIC_SetPriority(EXTI14_IRQn, 6, 0);
+  HAL_NVIC_EnableIRQ(EXTI14_IRQn);
 
 }
 
