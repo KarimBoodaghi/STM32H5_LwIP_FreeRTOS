@@ -460,11 +460,11 @@ fail:
 /* End the call from our side and release it */
 static void SipCall_Hangup(struct SipCall *call)
 {
-  if (call->state == SIP_CALL_RINGING_IN)
-  {
-    printf("SIP: rejecting the call\r\n");
-    (void)sipsess_reject(call->sess, 603, "Decline", "");
-  }
+	if (call->state == SIP_CALL_RINGING_IN)
+	{
+		sipsess_reject(call->sess, 603, "Decline", "Content-Length: 0\r\n\r\n");
+//		sipsess_reject(call->sess, 486, "Busy Here", "Content-Length: 0\r\n\r\n");
+	}
   else if (call->state == SIP_CALL_DIALING)
   {
     printf("SIP: cancelling the call\r\n");

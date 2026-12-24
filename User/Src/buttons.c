@@ -31,7 +31,6 @@ static void Buttons_Handle(uint16_t pin)
   {
     if ((TickType_t)(now - s_lastCall) >= pdMS_TO_TICKS(BUTTON_DEBOUNCE_MS))
     {
-    	printf("Call\r\n");
       s_lastCall = now;
       SipCall_PostCommandFromISR(SIP_CALL_CMD_CALL_OR_ANSWER);
     }
@@ -40,7 +39,6 @@ static void Buttons_Handle(uint16_t pin)
   {
     if ((TickType_t)(now - s_lastHangup) >= pdMS_TO_TICKS(BUTTON_DEBOUNCE_MS))
     {
-      printf("Reject\r\n");
       s_lastHangup = now;
       SipCall_PostCommandFromISR(SIP_CALL_CMD_HANGUP);
     }
