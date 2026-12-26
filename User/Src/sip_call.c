@@ -27,6 +27,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "sip_call.h"
 #include "sip_rtp.h"
+#include "audio_i2s.h"
 #include "lwip_app.h"
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
@@ -202,6 +203,12 @@ static void SipCall_ProgressHandler(const struct sip_msg *msg, void *arg)
 
   printf("SIP: remote side answered %u %.*s\r\n",
          (unsigned int)msg->scode, (int)msg->reason.l, msg->reason.p);
+
+  /* The other phone rings: let the user hear the ring-back tone */
+  if (msg->scode == 180U)
+  {
+    Audio_PlayTone(AUDIO_TONE_RINGBACK);
+  }
 }
 
 /* Called when the call is established: the ACK has arrived (incoming call)
@@ -216,6 +223,7 @@ static void SipCall_EstabHandler(const struct sip_msg *msg, void *arg)
   (void)msg;
 
   call->state = SIP_CALL_ACTIVE;
+  Audio_PlayTone(AUDIO_TONE_NONE);
 
   printf("SIP: call established\r\n");
 
@@ -243,6 +251,8 @@ static void SipCall_EstabHandler(const struct sip_msg *msg, void *arg)
 static void SipCall_CloseHandler(int err, const struct sip_msg *msg, void *arg)
 {
   struct SipCall *call = (struct SipCall *)arg;
+
+  Audio_PlayTone(AUDIO_TONE_NONE);
 
   /* This re version reports a remote BYE or CANCEL with its own codes */
   if (err == E_SIP_SESSION_CLOSED_BYE)
@@ -288,6 +298,8 @@ static int SipCall_Answer(struct SipCall *call)
     printf("SIP: cannot encode the SDP (error %d)\r\n", err);
     return err;
   }
+
+  Audio_PlayTone(AUDIO_TONE_NONE);
 
   err = sipsess_answer(call->sess, 200, "OK", desc, "");
   mem_deref(desc);
@@ -386,6 +398,7 @@ static void SipCall_ConnHandler(const struct sip_msg *msg, void *arg)
   }
 #else
   printf("SIP: ringing, press the call button to answer or the hang-up button to reject\r\n");
+  Audio_PlayTone(AUDIO_TONE_RING);
 #endif
 
   return;
@@ -460,11 +473,20 @@ fail:
 /* End the call from our side and release it */
 static void SipCall_Hangup(struct SipCall *call)
 {
-	if (call->state == SIP_CALL_RINGING_IN)
-	{
-		sipsess_reject(call->sess, 603, "Decline", "Content-Length: 0\r\n\r\n");
-//		sipsess_reject(call->sess, 486, "Busy Here", "Content-Length: 0\r\n\r\n");
-	}
+  int err;
+
+  Audio_PlayTone(AUDIO_TONE_NONE);
+
+  if (call->state == SIP_CALL_RINGING_IN)
+  {
+    printf("SIP: rejecting the call\r\n");
+    /* In this re version the text after the status line is only what we pass
+     * here, so it must end the header block itself: Content-Length and the
+     * empty line */
+    err = sipsess_reject(call->sess, 603, "Decline",
+                         "Content-Length: 0\r\n\r\n");
+    printf("SIP: sipsess_reject returned %d\r\n", err);
+  }
   else if (call->state == SIP_CALL_DIALING)
   {
     printf("SIP: cancelling the call\r\n");
@@ -488,7 +510,7 @@ static void SipCall_Hangup(struct SipCall *call)
 
 static void SipCall_HandleCommand(SipCallCmd_t cmd)
 {
-	printf("DBG command %d received in the re thread\r\n", (int)cmd);
+  printf("DBG command %d received in the re thread\r\n", (int)cmd);
 
   if (cmd == SIP_CALL_CMD_CALL_OR_ANSWER)
   {

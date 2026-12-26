@@ -15,6 +15,14 @@ extern "C" {
  * It matches one G.711 RTP packet. */
 #define AUDIO_FRAME_SAMPLES     (160U)
 
+/* Tones that the board plays itself instead of the playback buffer */
+typedef enum
+{
+  AUDIO_TONE_NONE = 0,        /* normal operation: play the playback buffer */
+  AUDIO_TONE_RING,            /* ring melody of an incoming call */
+  AUDIO_TONE_RINGBACK         /* ring-back tone of an outgoing call */
+} AudioTone_t;
+
 typedef struct
 {
   uint32_t frames_captured;       /* microphone frames delivered by the DMA */
@@ -37,6 +45,11 @@ bool Audio_ReadFrame(int16_t *frame, TickType_t timeout);
 /* Queue one frame (160 samples) for the speaker. Returns false if the
  * playback buffer is full. It never waits. */
 bool Audio_WriteFrame(const int16_t *frame);
+
+/* Play a tone on the speaker (repeated until AUDIO_TONE_NONE is set). The
+ * tone is generated in the DMA interrupt, so it needs no frames from a task.
+ * While a tone plays, the playback buffer is not used. */
+void Audio_PlayTone(AudioTone_t tone);
 
 /* Throw away everything that is waiting in both buffers. The speaker then
  * waits for a few new frames before it plays again. Call it when a call

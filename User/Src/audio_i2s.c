@@ -29,6 +29,7 @@
 #include "task.h"
 #include "stream_buffer.h"
 #include <string.h>
+#include <math.h>
 
 /* Private define ------------------------------------------------------------*/
 #define FRAME_BYTES             (AUDIO_FRAME_SAMPLES * sizeof(int16_t))
@@ -44,7 +45,41 @@
  * variation of the arrival time of the network packets (3 x 20 ms = 60 ms). */
 #define PREBUFFER_FRAMES        (3U)
 
+/* Amplitude of the tones (32767 is full scale) */
+#define TONE_AMPLITUDE          (6000.0f)
+#define SINE_TABLE_SIZE         (256U)
+
+/* Private typedef -----------------------------------------------------------*/
+typedef struct
+{
+  uint16_t freq_hz;           /* 0 = silence */
+  uint16_t duration_ms;
+} ToneStep_t;
+
 /* Private variables ---------------------------------------------------------*/
+/* Ring melody: three rising notes (C5, E5, G5) and a pause, then again */
+static const ToneStep_t s_ringPattern[] =
+{
+  {523, 200}, {659, 200}, {784, 400}, {0, 1200}
+};
+
+/* Ring-back tone: 1 s tone, 3 s pause */
+static const ToneStep_t s_ringbackPattern[] =
+{
+  {425, 1000}, {0, 3000}
+};
+
+static int16_t s_sine[SINE_TABLE_SIZE];
+
+static volatile AudioTone_t s_toneMode = AUDIO_TONE_NONE;
+static const ToneStep_t *s_pattern = NULL;
+static uint32_t s_patternLen = 0U;
+static uint32_t s_step = 0U;
+static uint32_t s_stepLeft = 0U;      /* samples left in the current step */
+static uint32_t s_phase = 0U;         /* 32-bit phase of the sine generator */
+static uint32_t s_phaseInc = 0U;
+
+
 static int16_t s_txDma[DMA_WORDS] __ALIGNED(4);
 static int16_t s_rxDma[DMA_WORDS] __ALIGNED(4);
 
@@ -61,8 +96,39 @@ static volatile uint32_t s_playbackUnderruns = 0U;
 
 /* Private function prototypes -----------------------------------------------*/
 static void Audio_ProcessHalf(uint32_t half);
+static void Audio_FillTone(int16_t *mono, uint32_t count);
 
 /* Private functions ---------------------------------------------------------*/
+
+/* Make "count" mono samples of the tone pattern (runs in the DMA interrupt).
+ * A sine table and a phase that grows by the same step for each sample give
+ * the frequency of the current step. */
+static void Audio_FillTone(int16_t *mono, uint32_t count)
+{
+  uint32_t i;
+
+  for (i = 0U; i < count; i++)
+  {
+    while (s_stepLeft == 0U)
+    {
+      s_step = (s_step + 1U) % s_patternLen;
+      s_stepLeft = ((uint32_t)s_pattern[s_step].duration_ms * AUDIO_SAMPLE_RATE_HZ) / 1000U;
+      s_phaseInc = (uint32_t)((((uint64_t)s_pattern[s_step].freq_hz) << 32) / AUDIO_SAMPLE_RATE_HZ);
+    }
+
+    s_stepLeft--;
+
+    if (s_pattern[s_step].freq_hz == 0U)
+    {
+      mono[i] = 0;
+    }
+    else
+    {
+      mono[i] = s_sine[s_phase >> 24];
+      s_phase += s_phaseInc;
+    }
+  }
+}
 
 /* Runs in the DMA interrupt: once for each finished half, so every 20 ms */
 static void Audio_ProcessHalf(uint32_t half)
@@ -88,6 +154,22 @@ static void Audio_ProcessHalf(uint32_t half)
   }
 
   s_framesCaptured++;
+
+  /* Speaker: a tone of the board has priority over the playback buffer */
+  if (s_toneMode != AUDIO_TONE_NONE)
+  {
+    Audio_FillTone(s_isrMono, AUDIO_FRAME_SAMPLES);
+
+    for (i = 0U; i < AUDIO_FRAME_SAMPLES; i++)
+    {
+      tx[2U * i] = s_isrMono[i];
+      tx[(2U * i) + 1U] = s_isrMono[i];
+    }
+
+    s_framesPlayed++;
+    portYIELD_FROM_ISR(woken);
+    return;
+  }
 
   /* Speaker: wait until enough frames are buffered, then play continuously */
   if (!s_playbackPrimed &&
@@ -145,6 +227,14 @@ void HAL_I2SEx_TxRxCpltCallback(I2S_HandleTypeDef *hi2s)
 /* Public functions ----------------------------------------------------------*/
 int Audio_Init(void)
 {
+  uint32_t i;
+
+  /* One period of a sine for the tone generator */
+  for (i = 0U; i < SINE_TABLE_SIZE; i++)
+  {
+    s_sine[i] = (int16_t)(TONE_AMPLITUDE * sinf((2.0f * 3.14159265f * (float)i) / (float)SINE_TABLE_SIZE));
+  }
+
   s_capture = xStreamBufferCreate(CAPTURE_FRAMES * FRAME_BYTES, FRAME_BYTES);
   s_playback = xStreamBufferCreate(PLAYBACK_FRAMES * FRAME_BYTES, FRAME_BYTES);
 
@@ -206,6 +296,34 @@ bool Audio_WriteFrame(const int16_t *frame)
   }
 
   return (xStreamBufferSend(s_playback, frame, FRAME_BYTES, 0U) == FRAME_BYTES);
+}
+
+void Audio_PlayTone(AudioTone_t tone)
+{
+  taskENTER_CRITICAL();
+
+  if (tone == AUDIO_TONE_RING)
+  {
+    s_pattern = s_ringPattern;
+    s_patternLen = sizeof(s_ringPattern) / sizeof(s_ringPattern[0]);
+  }
+  else if (tone == AUDIO_TONE_RINGBACK)
+  {
+    s_pattern = s_ringbackPattern;
+    s_patternLen = sizeof(s_ringbackPattern) / sizeof(s_ringbackPattern[0]);
+  }
+  else
+  {
+    tone = AUDIO_TONE_NONE;
+  }
+
+  /* Start the pattern from its beginning */
+  s_step = (s_patternLen > 0U) ? (s_patternLen - 1U) : 0U;
+  s_stepLeft = 0U;
+  s_phase = 0U;
+  s_toneMode = tone;
+
+  taskEXIT_CRITICAL();
 }
 
 void Audio_Flush(void)
